@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head><title>Chambres</title></head>
+<body>
+
+<div layout:fragment="page-header-content">
+    <h1 class="page-title">Chambres</h1>
+    <p class="page-subtitle">Inventaire et disponibilité</p>
+</div>
+
+<div layout:fragment="content">
+
+    <div class="card form-card">
+        <div class="card-header">
+            <h2 class="card-title">Ajouter une chambre</h2>
+        </div>
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="chambre-numero">Numéro</label>
+                    <input type="text" id="chambre-numero" class="form-input" placeholder="Ex: 101"/>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="chambre-type">Type</label>
+                    <select id="chambre-type" class="form-input form-select">
+                        <option value="">Sélectionner un type</option>
+                        <option value="SIMPLE">Simple</option>
+                        <option value="DOUBLE">Double</option>
+                        <option value="SUITE">Suite</option>
+                        <option value="DELUXE">Deluxe</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="chambre-prix">Prix / nuit (€)</label>
+                    <input type="number" id="chambre-prix" class="form-input" placeholder="Ex: 120" min="0" step="0.01"/>
+                </div>
+                <div class="form-group form-group--action">
+                    <button id="btn-ajouter-chambre" class="btn btn-primary" onclick="ajouterChambre()">
+                        <span class="btn-icon">✚</span> Ajouter la chambre
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="filter-bar">
+        <button class="filter-btn active" onclick="filtrerChambres('all', this)">Toutes</button>
+        <button class="filter-btn" onclick="filtrerChambres('libre', this)">Disponibles</button>
+        <button class="filter-btn" onclick="filtrerChambres('occupee', this)">Occupées</button>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Liste des chambres</h2>
+            <div class="card-actions">
+                <span class="badge" id="chambres-count">0 chambre(s)</span>
+                <button class="btn btn-ghost btn-sm" onclick="chargerChambres()">↻ Actualiser</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="chambres-loading" class="loading-state">
+                <div class="spinner"></div><span>Chargement...</span>
+            </div>
+            <div id="chambres-empty" class="empty-state" style="display:none">
+                <span class="empty-icon">▣</span>
+                <p>Aucune chambre enregistrée</p>
+            </div>
+            <div id="chambres-grid" class="chambres-grid" style="display:none"></div>
+        </div>
+    </div>
+
+</div>
+
+<th:block layout:fragment="scripts">
+<script>
+let toutesChambres = [];
+
+async function chargerChambres() {
+    const loading = document.getElementById('chambres-loading');
+    const empty   = document.getElementById('chambres-empty');
+    const grid    = document.getElementById('chambres-grid');
+    const badge   = document.getElementById('chambres-count');
+
+    loading.style.display = 'flex';
+    grid.style.display    = 'none';
+    empty.style.display   = 'none';
+
+    try {
+        const res = await fetch('/api/chambres');
+        if (!res.ok) throw new Error();
+        toutesChambres = await res.json();
+
+        loading.style.display = 'none';
+        badge.textContent = toutesChambres.length + ' chambre(s)';
+        afficherChambres(toutesChambres);
+
+    } catch {
+        loading.style.display = 'none';
+        showToast('Erreur lors du chargement des chambres', 'error');
+    }
+}
+
+function afficherChambres(chambres) {
+    const empty = document.getElementById('chambres-empty');
+    const grid  = document.getElementById('chambres-grid');
+
+    if (chambres.length === 0) {
+        empty.style.display = 'flex';
+        grid.style.display  = 'none';
+        return;
+    }
+
+    grid.innerHTML = chambres.map(c => {
+        // ChambreDTO expose le champ boolean "libre"
+        const libre = c.libre === true;
+        const cardClass  = libre ? 'chambre-card--libre' : 'chambre-card--occupee';
+        const statutLabel = libre ? 'Disponible' : 'Occupée';
+        return `
+        <div class="chambre-card ${cardClass}" data-id="${c.id}" data-libre="${libre}">
+            <div class="chambre-card-header">
+                <span class="chambre-numero">№ ${escHtml(String(c.numero))}</span>
+                <span class="chambre-statut-badge">${statutLabel}</span>
+            </div>
+            <div class="chambre-card-body">
+                <div class="chambre-type">${escHtml(c.type || '—')}</div>
+                <div class="chambre-prix">${c.prix != null ? c.prix + ' €' : '—'}<span>/nuit</span></div>
+            </div>
+            <div class="chambre-card-footer">
+                <button class="btn btn-danger btn-sm btn-full" onclick="supprimerChambre(${c.id})">
+                    ✕ Supprimer
+                </button>
+            </div>
+        </div>`;
+    }).join('');
+    grid.style.display = 'grid';
+}
+
+function filtrerChambres(filtre, btn) {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    if (filtre === 'all') {
+        afficherChambres(toutesChambres);
+    } else if (filtre === 'libre') {
+        afficherChambres(toutesChambres.filter(c => c.libre === true));
+    } else {
+        afficherChambres(toutesChambres.filter(c => c.libre !== true));
+    }
+}
+
+async function ajouterChambre() {
+    const numero = document.getElementById('chambre-numero').value.trim();
+    const type   = document.getElementById('chambre-type').value;
+    const prix   = parseFloat(document.getElementById('chambre-prix').value);
+
+    if (!numero || !type) {
+        showToast('Le numéro et le type sont obligatoires', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('btn-ajouter-chambre');
+    btn.disabled = true;
+    btn.textContent = 'Ajout en cours...';
+
+    try {
+        const res = await fetch('/api/chambres', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ numero, type, prix: isNaN(prix) ? null : prix })
+        });
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.erreur || "Erreur lors de l'ajout de la chambre");
+        }
+
+        document.getElementById('chambre-numero').value = '';
+        document.getElementById('chambre-type').value   = '';
+        document.getElementById('chambre-prix').value   = '';
+
+        showToast('Chambre ajoutée avec succès', 'success');
+        chargerChambres();
+
+    } catch (e) {
+        showToast(e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="btn-icon">✚</span> Ajouter la chambre';
+    }
+}
+
+async function supprimerChambre(id) {
+    if (!confirm('Confirmer la suppression de cette chambre ?')) return;
+    const card = document.querySelector(`.chambre-card[data-id="${id}"]`);
+    if (card) card.style.opacity = '0.5';
+    try {
+        const res = await fetch(`/api/chambres/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error();
+        showToast('Chambre supprimée', 'success');
+        chargerChambres();
+    } catch {
+        if (card) card.style.opacity = '1';
+        showToast('Erreur lors de la suppression', 'error');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', chargerChambres);
+</script>
+</th:block>
+
+</body>
+</html>

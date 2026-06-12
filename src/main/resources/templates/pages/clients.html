@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head><title>Clients</title></head>
+<body>
+
+<div layout:fragment="page-header-content">
+    <h1 class="page-title">Clients</h1>
+    <p class="page-subtitle">Gestion de la clientèle</p>
+</div>
+
+<div layout:fragment="content">
+
+    <div class="card form-card">
+        <div class="card-header">
+            <h2 class="card-title">Ajouter un client</h2>
+        </div>
+        <div class="card-body">
+            <div class="form-grid">
+                <div class="form-group">
+                    <label class="form-label" for="client-prenom">Prénom</label>
+                    <input type="text" id="client-prenom" class="form-input" placeholder="Ex: Martin"/>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="client-nom">Nom</label>
+                    <input type="text" id="client-nom" class="form-input" placeholder="Ex: Dupont"/>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="client-email">Email</label>
+                    <input type="email" id="client-email" class="form-input" placeholder="Ex: martin@email.com"/>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="client-tel">Téléphone</label>
+                    <input type="tel" id="client-tel" class="form-input" placeholder="Ex: +33 6 12 34 56 78"/>
+                </div>
+                <div class="form-group form-group--action">
+                    <button id="btn-ajouter-client" class="btn btn-primary" onclick="ajouterClient()">
+                        <span class="btn-icon">✚</span> Ajouter le client
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h2 class="card-title">Liste des clients</h2>
+            <div class="card-actions">
+                <span class="badge" id="clients-count">0 client(s)</span>
+                <button class="btn btn-ghost btn-sm" onclick="chargerClients()">↻ Actualiser</button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="clients-loading" class="loading-state">
+                <div class="spinner"></div><span>Chargement...</span>
+            </div>
+            <div id="clients-empty" class="empty-state" style="display:none">
+                <span class="empty-icon">◈</span>
+                <p>Aucun client enregistré</p>
+            </div>
+            <table class="data-table" id="clients-table" style="display:none">
+                <thead>
+                    <tr>
+                        <th>#ID</th>
+                        <th>Prénom</th>
+                        <th>Nom</th>
+                        <th>Email</th>
+                        <th>Téléphone</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="clients-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<th:block layout:fragment="scripts">
+<script>
+async function chargerClients() {
+    const loading = document.getElementById('clients-loading');
+    const empty   = document.getElementById('clients-empty');
+    const table   = document.getElementById('clients-table');
+    const tbody   = document.getElementById('clients-tbody');
+    const badge   = document.getElementById('clients-count');
+
+    loading.style.display = 'flex';
+    table.style.display   = 'none';
+    empty.style.display   = 'none';
+
+    try {
+        const res = await fetch('/api/clients');
+        if (!res.ok) throw new Error();
+        const clients = await res.json();
+
+        loading.style.display = 'none';
+        badge.textContent = clients.length + ' client(s)';
+
+        if (clients.length === 0) { empty.style.display = 'flex'; return; }
+
+        tbody.innerHTML = clients.map(c => `
+            <tr class="table-row" data-id="${c.id}">
+                <td><span class="id-badge">#${c.id}</span></td>
+                <td>${escHtml(c.prenom || '—')}</td>
+                <td class="td-name">${escHtml(c.nom || '—')}</td>
+                <td>${escHtml(c.email || '—')}</td>
+                <td>${escHtml(c.telephone || '—')}</td>
+                <td>
+                    <button class="btn btn-danger btn-sm" onclick="supprimerClient(${c.id})">
+                        ✕ Supprimer
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+        table.style.display = 'table';
+
+    } catch {
+        loading.style.display = 'none';
+        showToast('Erreur lors du chargement des clients', 'error');
+    }
+}
+
+async function ajouterClient() {
+    const prenom    = document.getElementById('client-prenom').value.trim();
+    const nom       = document.getElementById('client-nom').value.trim();
+    const email     = document.getElementById('client-email').value.trim();
+    const telephone = document.getElementById('client-tel').value.trim();
+
+    if (!prenom || !nom || !email) {
+        showToast('Prénom, nom et email sont obligatoires', 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('btn-ajouter-client');
+    btn.disabled = true;
+    btn.textContent = 'Ajout en cours...';
+
+    try {
+        const res = await fetch('/api/clients', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prenom, nom, email, telephone })
+        });
+
+        if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.erreur || "Erreur lors de l'ajout du client");
+        }
+
+        ['client-prenom','client-nom','client-email','client-tel']
+            .forEach(id => document.getElementById(id).value = '');
+
+        showToast('Client ajouté avec succès', 'success');
+        chargerClients();
+
+    } catch (e) {
+        showToast(e.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span class="btn-icon">✚</span> Ajouter le client';
+    }
+}
+
+async function supprimerClient(id) {
+    if (!confirm('Confirmer la suppression de ce client ?')) return;
+    const row = document.querySelector(`tr[data-id="${id}"]`);
+    if (row) row.style.opacity = '0.5';
+    try {
+        const res = await fetch(`/api/clients/${id}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error();
+        showToast('Client supprimé', 'success');
+        chargerClients();
+    } catch {
+        if (row) row.style.opacity = '1';
+        showToast('Erreur lors de la suppression', 'error');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', chargerClients);
+['client-prenom','client-nom','client-email','client-tel'].forEach(id => {
+    document.getElementById(id)?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') ajouterClient();
+    });
+});
+</script>
+</th:block>
+
+</body>
+</html>

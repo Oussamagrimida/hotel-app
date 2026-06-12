@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head><title>Nouvelle Réservation</title></head>
+<body>
+
+<div layout:fragment="page-header-content">
+    <h1 class="page-title">Nouvelle Réservation</h1>
+    <p class="page-subtitle">Planifier un séjour</p>
+</div>
+
+<div layout:fragment="content">
+
+    <!--
+        Thymeleaf injecte les IDs de pré-sélection en data-attributes sur un
+        élément invisible. Le JS les lit au chargement pour pré-sélectionner
+        les selects sans aucun rechargement supplémentaire.
+    -->
+    <div id="page-context"
+         th:data-client-id="${clientId}"
+         th:data-chambre-id="${chambreId}"
+         style="display:none">
+    </div>
+
+    <div class="reservation-layout">
+
+        <div class="card form-card">
+            <div class="card-header">
+                <h2 class="card-title">Informations du séjour</h2>
+            </div>
+            <div class="card-body">
+
+                <div class="form-group">
+                    <label class="form-label" for="res-client">Client</label>
+                    <select id="res-client" class="form-input form-select">
+                        <option value="">Chargement...</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="res-chambre">Chambre disponible</label>
+                    <select id="res-chambre" class="form-input form-select" onchange="calculerResume()">
+                        <option value="">Chargement...</option>
+                    </select>
+                </div>
+
+                <div class="form-grid form-grid--2col">
+                    <div class="form-group">
+                        <label class="form-label" for="res-arrivee">Date d'arrivée</label>
+                        <input type="date" id="res-arrivee" class="form-input" onchange="onArriveeChange()"/>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="res-depart">Date de départ</label>
+                        <input type="date" id="res-depart" class="form-input" onchange="calculerResume()"/>
+                    </div>
+                </div>
+
+                <div class="reservation-summary" id="res-summary" style="display:none">
+                    <div class="summary-row">
+                        <span>Durée du séjour</span>
+                        <span id="summary-duree">—</span>
+                    </div>
+                    <div class="summary-row">
+                        <span>Prix par nuit</span>
+                        <span id="summary-prix-nuit">—</span>
+                    </div>
+                    <div class="summary-row summary-row--total">
+                        <span>Total estimé</span>
+                        <span id="summary-total">—</span>
+                    </div>
+                </div>
+
+                <button id="btn-reserver" class="btn btn-primary btn-full" onclick="effectuerReservation()">
+                    <span class="btn-icon">◷</span> Confirmer la réservation
+                </button>
+
+            </div>
+        </div>
+
+        <div class="info-panel">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Chambres libres</h3>
+                    <span class="badge" id="libres-count">—</span>
+                </div>
+                <div class="card-body">
+                    <div id="libres-list" class="libres-list"></div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<th:block layout:fragment="scripts">
+<script>
+// ── Dates min ────────────────────────────────────────────────
+const today = new Date().toISOString().split('T')[0];
+document.getElementById('res-arrivee').min = today;
+document.getElementById('res-depart').min  = today;
+
+function onArriveeChange() {
+    const arrivee = document.getElementById('res-arrivee').value;
+    document.getElementById('res-depart').min = arrivee || today;
+    calculerResume();
+}
+
+// ── Chargement des données + pré-sélection ───────────────────
+async function chargerDonnees() {
+    // Lire les IDs injectés par Thymeleaf (null si absent)
+    const ctx        = document.getElementById('page-context');
+    const preClient  = ctx.dataset.clientId  || null;
+    const preChambre = ctx.dataset.chambreId || null;
+
+    try {
+        const [clientsRes, chambresRes] = await Promise.all([
+            fetch('/api/clients'),
+            fetch('/api/chambres/libres')
+        ]);
+        const clients  = await clientsRes.json();
+        const chambres = await chambresRes.json();
+
+        // ── Select clients ───────────────────────────────────
+        const selClient = document.getElementById('res-client');
+        if (clients.length) {
+            selClient.innerHTML =
+                '<option value="">— Sélectionner un client —</option>' +
+                clients.map(c => {
+                    const label = `${escHtml(c.prenom || '')} ${escHtml(c.nom || '')} (${escHtml(c.email || '')})`;
+                    return `<option value="${c.id}">${label}</option>`;
+                }).join('');
+            // Pré-sélection depuis URL param /reserver?clientId=5
+            if (preClient) selClient.value = preClient;
+        } else {
+            selClient.innerHTML = '<option value="">Aucun client disponible</option>';
+        }
+
+        // ── Select chambres libres ───────────────────────────
+        const selChambre = document.getElementById('res-chambre');
+        if (chambres.length) {
+            selChambre.innerHTML =
+                '<option value="">— Sélectionner une chambre —</option>' +
+                chambres.map(c =>
+                    `<option value="${c.id}" data-prix="${c.prix ?? 0}">
+                        N° ${escHtml(String(c.numero))} — ${escHtml(c.type || '')} — ${c.prix ?? '?'} €/nuit
+                     </option>`
+                ).join('');
+            // Pré-sélection depuis URL param /reserver?chambreId=3
+            if (preChambre) {
+                selChambre.value = preChambre;
+                calculerResume(); // recalcul si la chambre est pré-sélectionnée
+            }
+        } else {
+            selChambre.innerHTML = '<option value="">Aucune chambre disponible</option>';
+        }
+
+        // ── Panel info : liste des chambres libres ───────────
+        document.getElementById('libres-count').textContent = chambres.length + ' disponible(s)';
+        document.getElementById('libres-list').innerHTML = chambres.length
+            ? chambres.map(c => `
+                <div class="libre-item">
+                    <span class="libre-numero">№ ${escHtml(String(c.numero))}</span>
+                    <span class="libre-type">${escHtml(c.type || '—')}</span>
+                    <span class="libre-prix">${c.prix ?? '?'} €</span>
+                </div>`).join('')
+            : '<p class="text-muted">Toutes les chambres sont occupées</p>';
+
+    } catch {
+        showToast('Erreur lors du chargement des données', 'error');
+    }
+}
+
+// ── Calcul du résumé en temps réel ──────────────────────────
+function calculerResume() {
+    const selChambre = document.getElementById('res-chambre');
+    const arrivee    = document.getElementById('res-arrivee').value;
+    const depart     = document.getElementById('res-depart').value;
+    const summary    = document.getElementById('res-summary');
+
+    if (!selChambre.value || !arrivee || !depart) {
+        summary.style.display = 'none';
+        return;
+    }
+
+    const d1 = new Date(arrivee);
+    const d2 = new Date(depart);
+    if (d2 <= d1) { summary.style.display = 'none'; return; }
+
+    const duree = Math.ceil((d2 - d1) / (1000 * 60 * 60 * 24));
+    const prix  = parseFloat(selChambre.options[selChambre.selectedIndex].dataset.prix) || 0;
+
+    document.getElementById('summary-duree').textContent     = duree + ' nuit(s)';
+    document.getElementById('summary-prix-nuit').textContent = prix.toFixed(2) + ' €';
+    document.getElementById('summary-total').textContent     = (prix * duree).toFixed(2) + ' €';
+    summary.style.display = 'block';
+}
+
+// ── Soumission de la réservation ─────────────────────────────
+async function effectuerReservation() {
+    const clientId    = document.getElementById('res-client').value;
+    const chambreId   = document.getElementById('res-chambre').value;
+    const dateArrivee = document.getElementById('res-arrivee').value;
+    const dateDepart  = document.getElementById('res-depart').value;
+
+    if (!clientId || !chambreId || !dateArrivee || !dateDepart) {
+        showToast('Tous les champs sont obligatoires', 'warning');
+        return;
+    }
+    if (new Date(dateDepart) <= new Date(dateArrivee)) {
+        showToast("La date de départ doit être après la date d'arrivée", 'warning');
+        return;
+    }
+
+    const btn = document.getElementById('btn-reserver');
+    btn.disabled = true;
+    btn.textContent = 'Réservation en cours...';
+
+    try {
+        const url = `/api/reservations/${clientId}/chambre/${chambreId}`
+                  + `?dateArrivee=${dateArrivee}&dateDepart=${dateDepart}`;
+        const res = await fetch(url, { method: 'POST' });
+        if (!res.ok) throw new Error();
+
+        showToast('Réservation confirmée avec succès !', 'success');
+        setTimeout(() => window.location.href = '/reservations', 1500);
+
+    } catch {
+        showToast('Erreur lors de la réservation', 'error');
+        btn.disabled = false;
+        btn.innerHTML = '<span class="btn-icon">◷</span> Confirmer la réservation';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', chargerDonnees);
+</script>
+</th:block>
+
+</body>
+</html>

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>Dashboard</title>
+</head>
+<body>
+
+<div layout:fragment="page-header-content">
+    <h1 class="page-title">Tableau de bord</h1>
+    <p class="page-subtitle">Vue d'ensemble de l'hôtel</p>
+</div>
+
+<div layout:fragment="content">
+    <div class="stats-grid">
+        <div class="stat-card" id="stat-clients">
+            <div class="stat-icon">◈</div>
+            <div class="stat-body">
+                <div class="stat-number" id="count-clients">—</div>
+                <div class="stat-label">Clients enregistrés</div>
+            </div>
+        </div>
+        <div class="stat-card" id="stat-chambres">
+            <div class="stat-icon">▣</div>
+            <div class="stat-body">
+                <div class="stat-number" id="count-chambres">—</div>
+                <div class="stat-label">Chambres au total</div>
+            </div>
+        </div>
+        <div class="stat-card" id="stat-libres">
+            <div class="stat-icon">○</div>
+            <div class="stat-body">
+                <div class="stat-number" id="count-libres">—</div>
+                <div class="stat-label">Chambres disponibles</div>
+            </div>
+        </div>
+        <div class="stat-card" id="stat-reservations">
+            <div class="stat-icon">◷</div>
+            <div class="stat-body">
+                <div class="stat-number" id="count-reservations">—</div>
+                <div class="stat-label">Réservations actives</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="quick-actions">
+        <h2 class="section-title">Actions rapides</h2>
+        <div class="actions-grid">
+            <a href="/clients" class="action-card">
+                <span class="action-icon">◈</span>
+                <span class="action-label">Gérer les clients</span>
+                <span class="action-arrow">→</span>
+            </a>
+            <a href="/chambres" class="action-card">
+                <span class="action-icon">▣</span>
+                <span class="action-label">Gérer les chambres</span>
+                <span class="action-arrow">→</span>
+            </a>
+            <a href="/reserver" class="action-card action-card--primary">
+                <span class="action-icon">✚</span>
+                <span class="action-label">Nouvelle réservation</span>
+                <span class="action-arrow">→</span>
+            </a>
+        </div>
+    </div>
+</div>
+
+<th:block layout:fragment="scripts">
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    try {
+        const [clients, chambres, libres, reservations] = await Promise.all([
+            fetch('/api/clients').then(r => r.json()),
+            fetch('/api/chambres').then(r => r.json()),
+            fetch('/api/chambres/libres').then(r => r.json()),
+            fetch('/api/reservations').then(r => r.json())
+        ]);
+        animateCount('count-clients', clients.length);
+        animateCount('count-chambres', chambres.length);
+        animateCount('count-libres', libres.length);
+        animateCount('count-reservations', reservations.length);
+    } catch (e) {
+        console.error('Erreur chargement stats:', e);
+    }
+});
+
+function animateCount(id, target) {
+    const el = document.getElementById(id);
+    let current = 0;
+    const step = Math.ceil(target / 20);
+    const interval = setInterval(() => {
+        current = Math.min(current + step, target);
+        el.textContent = current;
+        if (current >= target) clearInterval(interval);
+    }, 40);
+}
+</script>
+</th:block>
+
+</body>
+</html>

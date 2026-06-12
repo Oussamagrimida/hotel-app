@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr" xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title layout:title-pattern="$CONTENT_TITLE | Hôtel Prestige">Hôtel Prestige</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com"/>
+    <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet"/>
+    <link rel="stylesheet" th:href="@{/css/style.css}"/>
+</head>
+<body>
+
+<nav class="sidebar">
+    <div class="sidebar-brand">
+        <span class="brand-icon">✦</span>
+        <span class="brand-name">Prestige</span>
+        <span class="brand-sub">Hôtel Management</span>
+    </div>
+    <ul class="nav-links">
+        <li>
+            <a th:href="@{/}" th:classappend="${currentPage == 'dashboard'} ? 'active'">
+                <span class="nav-icon">⌂</span>
+                <span>Tableau de bord</span>
+            </a>
+        </li>
+        <li>
+            <a th:href="@{/clients}" th:classappend="${currentPage == 'clients'} ? 'active'">
+                <span class="nav-icon">◈</span>
+                <span>Clients</span>
+            </a>
+        </li>
+        <li>
+            <a th:href="@{/chambres}" th:classappend="${currentPage == 'chambres'} ? 'active'">
+                <span class="nav-icon">▣</span>
+                <span>Chambres</span>
+            </a>
+        </li>
+        <li>
+            <a th:href="@{/reservations}" th:classappend="${currentPage == 'reservations'} ? 'active'">
+                <span class="nav-icon">◷</span>
+                <span>Réservations</span>
+            </a>
+        </li>
+        <li>
+            <a th:href="@{/reserver}" th:classappend="${currentPage == 'reserver'} ? 'active'">
+                <span class="nav-icon">✚</span>
+                <span>Nouvelle Réservation</span>
+            </a>
+        </li>
+    </ul>
+    <div class="sidebar-footer">
+        <div class="sidebar-time" id="sidebarTime"></div>
+    </div>
+</nav>
+
+<main class="main-content">
+    <div class="page-header">
+        <div layout:fragment="page-header-content">
+            <h1 class="page-title">Dashboard</h1>
+        </div>
+    </div>
+
+    <div class="content-area" layout:fragment="content">
+        <!-- Content injected here -->
+    </div>
+</main>
+
+<!-- Toast notification -->
+<div id="toast" class="toast"></div>
+
+<script th:src="@{/js/app.js}"></script>
+
+<!-- Point d'injection des scripts de chaque page -->
+<th:block layout:fragment="scripts"></th:block>
+
+</body>
+</html>
